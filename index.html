@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Говори! — 러시아어 낭독 & AI 발음 코치</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .russian-text {
+      font-family: 'Noto Serif', Georgia, serif;
+      line-height: 1.9;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.8; }
+      70% { transform: scale(1.25); opacity: 0; }
+      100% { transform: scale(1.25); opacity: 0; }
+    }
+    .animate-pulse-ring {
+      animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    .wave-bar {
+      transition: height 0.08s ease;
+    }
+    .word-token {
+      transition: all 0.15s ease;
+    }
+    .word-token:hover {
+      transform: translateY(-1px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white font-bold text-xl shadow-sm">
+          Г!
+        </div>
+        <div>
+          <h1 class="font-bold text-lg tracking-tight text-slate-900 flex items-center gap-2">
+            Говори! <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">AI 낭독 코치</span>
+          </h1>
+          <p class="text-xs text-slate-500 hidden sm:block">러시아어 이야기 낭독 · 실시간 음성 인식 · 발음 정밀 채점</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div id="browserSupportBadge" class="hidden sm:flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          음성 인식 준비됨 (ru-RU)
+        </div>
+        <button onclick="openHelpModal()" class="text-xs font-medium text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition">
+          사용 가이드
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Left Column: Story Selector & Reader (7 cols) -->
+    <div class="lg:col-span-7 flex flex-col gap-5">
+
+      <!-- Story Selection Tabs -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">이야기 선택 (난이도별)</span>
+          <span id="storyStats" class="text-xs text-slate-500 font-medium">총 4편의 이야기</span>
+        </div>
+        <div id="storyTabs" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <!-- Story Reading Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+        <!-- Story Header & Controls -->
+        <div class="p-5 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span id="currentLevelBadge" class="text-xs font-bold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800">초급 A1</span>
+              <span id="currentTopic" class="text-xs text-slate-500 font-medium">일상 · 우정</span>
+            </div>
+            <h2 id="currentTitleRu" class="text-xl font-bold text-slate-900 russian-text">Маленький котёнок</h2>
+            <p id="currentTitleKo" class="text-sm text-slate-500">작은 아기 고양이</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Stress Toggle -->
+            <button id="toggleStressBtn" onclick="toggleStress()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5 bg-indigo-50 text-indigo-700 border-indigo-200">
+              <span>´</span> 강세 표시 ON
+            </button>
+            <!-- Translation Toggle -->
+            <button id="toggleTransBtn" onclick="toggleTranslation()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5 bg-white text-slate-700 border-slate-200 hover:bg-slate-50">
+              <span>한/러</span> 번역 보기
+            </button>
+            <!-- Listen All TTS -->
+            <button id="listenFullBtn" onclick="speakFullStory()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition flex items-center gap-1.5 shadow-sm">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"/></svg>
+              전체 원어민 듣기
+            </button>
+          </div>
+        </div>
+
+        <!-- TTS Speed Bar -->
+        <div class="px-5 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <span>문장을 클릭하면 해당 문장만 원어민 발음으로 들을 수 있습니다.</span>
+          <div class="flex items-center gap-1.5">
+            <span>속도:</span>
+            <button onclick="setSpeechRate(0.75)" data-rate="0.75" class="rate-btn px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100">0.75x</button>
+            <button onclick="setSpeechRate(0.95)" data-rate="0.95" class="rate-btn px-2 py-0.5 rounded bg-blue-600 text-white border border-blue-600 font-semibold">보통</button>
+            <button onclick="setSpeechRate(1.15)" data-rate="1.15" class="rate-btn px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100">1.15x</button>
+          </div>
+        </div>
+
+        <!-- Story Sentences Container -->
+        <div id="storySentences" class="p-6 space-y-4">
+          <!-- Rendered by JS -->
+        </div>
+
+        <!-- Vocabulary & Pronunciation Tips -->
+        <div class="p-5 bg-amber-50/60 border-t border-amber-100">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-amber-800 mb-2.5 flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            핵심 단어 및 낭독 포인트 (클릭하여 발음 듣기)
+          </h3>
+          <div id="vocabList" class="flex flex-wrap gap-2">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Recording Studio & AI Feedback (5 cols) -->
+    <div class="lg:col-span-5 flex flex-col gap-5">
+
+      <!-- Recording Studio Card -->
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="font-bold text-base text-slate-900">낭독 녹음 스튜디오</h3>
+            <p class="text-xs text-slate-500">마이크를 켜고 왼쪽 이야기를 소리 내어 읽어보세요</p>
+          </div>
+          <span id="recTimer" class="font-mono text-sm font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">00:00</span>
+        </div>
+
+        <!-- Audio Visualizer -->
+        <div class="h-20 bg-slate-900 rounded-xl mb-5 px-4 flex items-center justify-center gap-1 overflow-hidden relative">
+          <div id="visualizerBars" class="flex items-center justify-center gap-1 h-12 w-full">
+            <!-- 28 bars generated by JS -->
+          </div>
+          <div id="visualizerPlaceholder" class="absolute inset-0 flex items-center justify-center text-xs text-slate-400 pointer-events-none">
+            녹음 버튼을 누르면 음성 파형이 표시됩니다
+          </div>
+        </div>
+
+        <!-- Record & Simulation Buttons -->
+        <div class="flex flex-col items-center gap-3">
+          <div class="flex items-center justify-center gap-4 w-full">
+            <div class="relative">
+              <div id="pulseRing" class="hidden absolute inset-0 rounded-full bg-rose-500 animate-pulse-ring"></div>
+              <button id="recordBtn" onclick="toggleRecording()" class="relative z-10 w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center shadow-lg transition transform active:scale-95">
+                <svg id="micIcon" class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/>
+                </svg>
+                <svg id="stopIcon" class="w-7 h-7 hidden" fill="currentColor" viewBox="0 0 24 24">
+                  <rect x="6" y="6" width="12" height="12" rx="2"/>
+                </svg>
+              </button>
+            </div>
+
+            <div class="flex-1">
+              <div id="recordStatusText" class="text-sm font-semibold text-slate-800">녹음 시작하기</div>
+              <div id="recordSubText" class="text-xs text-slate-500 mt-0.5">브라우저 마이크 권한 허용이 필요합니다</div>
+            </div>
+          </div>
+
+          <!-- Demo / Simulation Bar for testing without mic -->
+          <div class="w-full pt-3 mt-1 border-t border-slate-100 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-400">마이크가 없거나 바로 테스트하려면:</span>
+            <button onclick="runDemoSimulation()" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition">
+              체험 시뮬레이션
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Recognized Transcript Box -->
+        <div class="mt-5">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold text-slate-600">인식된 내 러시아어 발음</span>
+            <button onclick="clearTranscript()" class="text-[11px] text-slate-400 hover:text-slate-600">초기화</button>
+          </div>
+          <div id="transcriptBox" class="min-h-[84px] max-h-36 overflow-y-auto p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm russian-text text-slate-700">
+            <span class="text-slate-400 font-sans text-xs">여기에 실시간으로 인식된 러시아어 문장이 표시됩니다...</span>
+          </div>
+        </div>
+
+        <!-- Playback Recorded Audio -->
+        <div id="audioPlaybackWrap" class="hidden mt-4 p-3 rounded-xl bg-blue-50/70 border border-blue-100">
+          <div class="text-xs font-semibold text-blue-900 mb-1.5 flex items-center justify-between">
+            <span>내 녹음 다시 듣기</span>
+            <span class="text-[11px] font-normal text-blue-600">원어민 발음과 비교해 보세요</span>
+          </div>
+          <audio id="recordedAudio" controls class="w-full h-9"></audio>
+        </div>
+      </div>
+
+      <!-- AI Evaluation & Score Report Card -->
+      <div id="feedbackCard" class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="font-bold text-base text-slate-900">AI 발음 채점 & 피드백 리포트</h3>
+          <span id="gradePill" class="hidden text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Отлично! (우수)</span>
+        </div>
+
+        <!-- Empty State -->
+        <div id="feedbackEmpty" class="py-8 text-center">
+          <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center mb-3">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+          </div>
+          <p class="text-sm font-medium text-slate-600">아직 채점 기록이 없습니다</p>
+          <p class="text-xs text-slate-400 mt-1">이야기를 읽고 녹음을 완료하면<br>점수와 단어별 상세 피드백이 생성됩니다.</p>
+        </div>
+
+        <!-- Results State -->
+        <div id="feedbackResults" class="hidden space-y-5">
+          <!-- Score Ring + Breakdown -->
+          <div class="flex items-center gap-5 p-4 rounded-xl bg-slate-50 border border-slate-100">
+            <div class="relative w-24 h-24 flex-shrink-0 flex items-center justify-center">
+              <svg class="w-24 h-24 transform -rotate-90" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="42" stroke="#e2e8f0" stroke-width="9" fill="none" />
+                <circle id="scoreCircle" cx="50" cy="50" r="42" stroke="#2563eb" stroke-width="9" fill="none"
+                        stroke-dasharray="263.89" stroke-dashoffset="263.89" stroke-linecap="round"
+                        class="transition-all duration-1000 ease-out" />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span id="totalScoreNum" class="text-2xl font-extrabold text-slate-900">0</span>
+                <span class="text-[10px] font-semibold text-slate-400">/ 100점</span>
+              </div>
+            </div>
+
+            <div class="flex-1 space-y-2.5">
+              <div>
+                <div class="flex justify-between text-xs font-semibold mb-1">
+                  <span class="text-slate-600">단어 정확도</span>
+                  <span id="accuracyPct" class="text-blue-600">0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                  <div id="accuracyBar" class="h-full bg-blue-600 rounded-full transition-all duration-700" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs font-semibold mb-1">
+                  <span class="text-slate-600">완독률 (분량)</span>
+                  <span id="completenessPct" class="text-indigo-600">0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                  <div id="completenessBar" class="h-full bg-indigo-600 rounded-full transition-all duration-700" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs font-semibold mb-1">
+                  <span class="text-slate-600">낭독 유창성 · 속도</span>
+                  <span id="fluencyPct" class="text-emerald-600">0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                  <div id="fluencyBar" class="h-full bg-emerald-500 rounded-full transition-all duration-700" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Word-by-word Diff -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-700">단어별 발음 정밀 분석</span>
+              <div class="flex items-center gap-2 text-[11px]">
+                <span class="flex items-center gap-1 text-emerald-700"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>정확</span>
+                <span class="flex items-center gap-1 text-amber-700"><span class="w-2 h-2 rounded-full bg-amber-400"></span>유사/강세주의</span>
+                <span class="flex items-center gap-1 text-rose-700"><span class="w-2 h-2 rounded-full bg-rose-500"></span>누락/오발음</span>
+              </div>
+            </div>
+            <div id="wordDiffContainer" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap gap-1.5 russian-text text-base">
+              <!-- Word pills injected here -->
+            </div>
+            <p class="text-[11px] text-slate-400 mt-1.5">* 빨간색이나 노란색 단어를 클릭하면 원어민 발음을 바로 들을 수 있습니다.</p>
+          </div>
+
+          <!-- Coach Comments -->
+          <div class="p-4 rounded-xl bg-indigo-50/70 border border-indigo-100 space-y-2">
+            <div class="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
+              <span>🎯</span> AI 튜터 맞춤형 피드백
+            </div>
+            <ul id="coachTipsList" class="text-xs text-indigo-950 space-y-1.5 list-disc pl-4 leading-relaxed">
+              <!-- Dynamic tips -->
+            </ul>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Help Modal -->
+  <div id="helpModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-bold text-lg text-slate-900">러시아어 낭독 코치 사용법</h3>
+        <button onclick="closeHelpModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+      </div>
+      <ol class="text-sm text-slate-600 space-y-2.5 list-decimal pl-5 leading-relaxed">
+        <li><strong>이야기 선택 & 예습:</strong> 난이도에 맞는 러시아어 이야기를 고르고, <strong>전체 원어민 듣기</strong>나 개별 문장을 눌러 억양과 강세(<strong>´</strong>)를 확인하세요.</li>
+        <li><strong>녹음 시작:</strong> 빨간색 마이크 버튼을 누르고 stories의 러시아어 문장을 처음부터 끝까지 소리 내어 읽습니다. (Chrome 또는 Edge 브라우저 권장)</li>
+        <li><strong>점수 및 피드백 확인:</strong> 정지 버튼을 누르면 즉시 원문과 비교하여 <strong>종합 점수</strong>와 <strong>단어별 정확도</strong>, 그리고 <strong>교정 팁</strong>을 제공합니다.</li>
+      </ol>
+      <div class="mt-5 text-right">
+        <button onclick="closeHelpModal()" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">확인했습니다</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. 러시아어 이야기 데이터베이스 (강세 표기 포함)
+    // ==========================================
+    const STORIES = [
+      {
+        id: 'kitten',
+        level: '초급 A1',
+        levelColor: 'bg-emerald-100 text-emerald-800',
+        topic: '일상 · 동물',
+        titleRu: 'Маленький котёнок',
+        titleKo: '작은 아기 고양이',
+        sentences: [
+          {
+            plain: 'У Анны есть маленький белый котёнок.',
+            stressed: 'У А́нны есть ма́ленький бе́лый котёнок.',
+            ko: '안나에게는 작고 하얀 아기 고양이가 있습니다.'
+          },
+          {
+            plain: 'Его зовут Пушок, и он очень любит молоко.',
+            stressed: 'Его́ зову́т Пушо́к, и он о́чень лю́бит молоко́.',
+            ko: '그의 이름은 푸쇼크이고, 우유를 아주 좋아합니다.'
+          },
+          {
+            plain: 'Каждое утро Пушок играет с красным мячом в комнате.',
+            stressed: 'Ка́ждое у́тро Пушо́к игра́ет с кра́сным мячо́м в ко́мнате.',
+            ko: '매일 아침 푸쇼크는 방에서 빨간 공을 가지고 놉니다.'
+          },
+          {
+            plain: 'Вечером он спит на тёплом диване рядом с окном.',
+            stressed: 'Ве́чером он спит на тёплом дива́не ря́дом с окно́м.',
+            ko: '저녁에는 창문 옆 따뜻한 소파 위에서 잠을 잡니다.'
+          }
+        ],
+        vocab: [
+          { word: 'котёнок', stress: 'котёнок', meaning: '아기 고양이 (ё는 항상 강세!)' },
+          { word: 'молоко', stress: 'молоко́', meaning: '우유 [말라코]' },
+          { word: 'каждое утро', stress: 'ка́ждое у́тро', meaning: '매일 아침' },
+          { word: 'рядом с окном', stress: 'ря́дом с окно́м', meaning: '창문 옆에' }
+        ]
+      },
+      {
+        id: 'morning_coffee',
+        level: '초급 A1',
+        levelColor: 'bg-emerald-100 text-emerald-800',
+        topic: '카페 · 아침',
+        titleRu: 'Утро в Петербурге',
+        titleKo: '상트페테르부르크의 아침',
+        sentences: [
+          {
+            plain: 'Сегодня в Санкт-Петербурге светит яркое солнце.',
+            stressed: 'Сего́дня в Санкт-Петербу́рге све́тит я́ркое со́лнце.',
+            ko: '오늘 상트페테르부르크에는 밝은 태양이 빛나고 있습니다.'
+          },
+          {
+            plain: 'Иван заходит в уютное кафе на Невском проспекте.',
+            stressed: 'Ива́н захо́дит в ую́тное кафе́ на Не́вском проспе́кте.',
+            ko: '이반은 넵스키 대로에 있는 아늑한 카페에 들어갑니다.'
+          },
+          {
+            plain: 'Он заказывает горячий кофе и свежий круассан.',
+            stressed: 'Он зака́зывает горя́чий ко́фе и све́жий круасса́н.',
+            ko: '그는 따뜻한 커피와 갓 구운 크루아상을 주문합니다.'
+          },
+          {
+            plain: 'Музыка играет тихо, и Иван читает интересную книгу.',
+            stressed: 'Му́зыка игра́ет ти́хо, и Ива́н чита́ет интере́сную кни́гу.',
+            ko: '음악이 조용히 흐르고, 이반은 흥미로운 책을 읽습니다.'
+          }
+        ],
+        vocab: [
+          { word: 'Сегодня', stress: 'Сего́дня', meaning: '오늘 [시보드냐]' },
+          { word: 'солнце', stress: 'со́лнце', meaning: '태양 (л 묵음 주의)' },
+          { word: 'заказывает', stress: 'зака́зывает', meaning: '주문하다' },
+          { word: 'интересную', stress: 'интере́сную', meaning: '흥미로운' }
+        ]
+      },
+      {
+        id: 'lost_umbrella',
+        level: '중급 A2-B1',
+        levelColor: 'bg-blue-100 text-blue-800',
+        topic: '에피소드 · 날씨',
+        titleRu: 'Забытый зонт в метро',
+        titleKo: '지하철에 두고 내린 우산',
+        sentences: [
+          {
+            plain: 'В пятницу вечером начался сильный осенний дождь.',
+            stressed: 'В пя́тницу ве́чером начался́ си́льный осе́нний дождь.',
+            ko: '금요일 저녁에 강한 가을비가 내리기 시작했습니다.'
+          },
+          {
+            plain: 'Мария быстро бежала домой и случайно оставила свой синий зонт в вагоне метро.',
+            stressed: 'Мари́я бы́стро бежа́ла домо́й и случа́йно оста́вила свой си́ний зонт в ваго́не метро́.',
+            ko: '마리아는 집으로 급히 달려가다가 실수로 지하철 객차에 파란 우산을 두고 내렸습니다.'
+          },
+          {
+            plain: 'Когда она вышла на улицу, то сразу поняла свою ошибку.',
+            stressed: 'Когда́ она́ вы́шла на у́лицу, то сра́зу поняла́ свою́ оши́бку.',
+            ko: '그녀가 거리로 나왔을 때, 곧바로 자신의 실수를 깨달았습니다.'
+          },
+          {
+            plain: 'К счастью, добрый незнакомец догнал её и вернул зонт с улыбкой.',
+            stressed: 'К сча́стью, до́брый незнако́мец догна́л её и верну́л зонт с улы́бкой.',
+            ko: '다행히도 친절한 낯선 사람이 그녀를 따라잡아 미소와 함께 우산을 돌려주었습니다.'
+          }
+        ],
+        vocab: [
+          { word: 'осенний дождь', stress: 'осе́нний дождь', meaning: '가을비' },
+          { word: 'случайно', stress: 'случа́йно', meaning: '우연히, 실수로' },
+          { word: 'К счастью', stress: 'К сча́стью', meaning: '다행히도' },
+          { word: 'незнакомец', stress: 'незнако́мец', meaning: '낯선 사람' }
+        ]
+      },
+      {
+        id: 'white_nights',
+        level: '고급 B2',
+        levelColor: 'bg-purple-100 text-purple-800',
+        topic: '문화 · 백야',
+        titleRu: 'Магия белых ночей',
+        titleKo: '백야의 마법',
+        sentences: [
+          {
+            plain: 'В конце июня на севере России наступает удивительное время белых ночей.',
+            stressed: 'В конце́ ию́ня на се́вере Росси́и наступа́ет удиви́тельное вре́мя бе́лых ноче́й.',
+            ko: '6월 말 러시아 북부에는 놀라운 백야의 시기가 찾아옵니다.'
+          },
+          {
+            plain: 'Даже в полночь небо остаётся светлым, словно в ранние сумерки.',
+            stressed: 'Да́же в по́лночь не́бо остаётся све́тлым, сло́вно в ра́нние су́мерки.',
+            ko: '자정에도 하늘은 마치 이른 황혼녘처럼 밝게 유지됩니다.'
+          },
+          {
+            plain: 'Тысячи людей гуляют вдоль набережной Невы, любуясь разводными мостами.',
+            stressed: 'Ты́сячи люде́й гуля́ют вдоль на́бережной Невы́, любу́ясь разводны́ми моста́ми.',
+            ko: '수천 명의 사람들이 네바강 제방을 따라 산책하며 도개교를 감상합니다.'
+          },
+          {
+            plain: 'Эта неповторимая атмосфера вдохновляет поэтов, художников и путешественников со всего мира.',
+            stressed: 'Э́та неповтори́мая атмосфе́ра вдохновля́ет поэ́тов, худо́жников и путеше́ственников со всего́ ми́ра.',
+            ko: '이 독보적인 분위기는 전 세계의 시인, 화가, 여행자들에게 영감을 줍니다.'
+          }
+        ],
+        vocab: [
+          { word: 'набережной', stress: 'на́бережной', meaning: '강변 제방' },
+          { word: 'разводными мостами', stress: 'разводны́ми моста́ми', meaning: '도개교(열리는 다리)' },
+          { word: 'неповторимая', stress: 'неповтори́мая', meaning: '다시없을, 독보적인' },
+          { word: 'путешественников', stress: 'путеше́ственников', meaning: '여행자들' }
+        ]
+      }
+    ];
+
+    // ==========================================
+    // 2. 상태 관리
+    // ==========================================
+    let currentStoryIndex = 0;
+    let showStress = true;
+    let showTranslation = false;
+    let speechRate = 0.95;
+
+    let isRecording = false;
+    let recognition = null;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let finalTranscript = '';
+    let interimTranscript = '';
+    let recordStartTime = null;
+    let timerInterval = null;
+
+    // Web Audio API Visualizer
+    let audioContext = null;
+    let analyser = null;
+    let micStream = null;
+    let animFrameId = null;
+
+    // ==========================================
+    // 3. 초기화 및 UI 렌더링
+    // ==========================================
+    function init() {
+      renderStoryTabs();
+      loadStory(0);
+      initVisualizerBars();
+      checkSpeechSupport();
+    }
+
+    function checkSpeechSupport() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const badge = document.getElementById('browserSupportBadge');
+      if (!SpeechRecognition) {
+        badge.className = 'hidden sm:flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+        badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span>음성인식 미지원 브라우저 (시뮬레이션 가능)';
+      }
+    }
+
+    function renderStoryTabs() {
+      const container = document.getElementById('storyTabs');
+      container.innerHTML = STORIES.map((story, idx) => {
+        const active = idx === currentStoryIndex;
+        return `
+          <button onclick="loadStory(${idx})"
+            class="text-left p-3 rounded-xl border transition flex items-start justify-between gap-2 ${
+              active
+                ? 'bg-blue-50/80 border-blue-500 ring-1 ring-blue-500'
+                : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+            }">
+            <div>
+              <div class="flex items-center gap-1.5 mb-1">
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded ${story.levelColor}">${story.level}</span>
+                <span class="text-[11px] text-slate-400">${story.topic}</span>
+              </div>
+              <div class="font-bold text-sm text-slate-900 russian-text">${story.titleRu}</div>
+              <div class="text-xs text-slate-500">${story.titleKo}</div>
+            </div>
+            ${active ? '<span class="text-blue-600 text-xs font-bold mt-1">선택됨</span>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function loadStory(index) {
+      if (isRecording) stopRecording();
+      window.speechSynthesis.cancel();
+
+      currentStoryIndex = index;
+      const story = STORIES[index];
+
+      renderStoryTabs();
+
+      document.getElementById('currentLevelBadge').className = `text-xs font-bold px-2.5 py-0.5 rounded-md ${story.levelColor}`;
+      document.getElementById('currentLevelBadge').textContent = story.level;
+      document.getElementById('currentTopic').textContent = story.topic;
+      document.getElementById('currentTitleRu').textContent = story.titleRu;
+      document.getElementById('currentTitleKo').textContent = story.titleKo;
+
+      renderSentences();
+      renderVocab();
+      resetEvaluationUI();
+    }
+
+    function renderSentences() {
+      const story = STORIES[currentStoryIndex];
+      const container = document.getElementById('storySentences');
+
+      container.innerHTML = story.sentences.map((s, idx) => {
+        const textToShow = showStress ? s.stressed : s.plain;
+        return `
+          <div onclick="speakText('${s.plain.replace(/'/g, "\'")}', ${idx})"
+               id="sentence-card-${idx}"
+               class="group p-3.5 rounded-xl border border-slate-100 hover:border-blue-200 hover:bg-blue-50/40 cursor-pointer transition">
+            <div class="flex items-start gap-3">
+              <button type="button" class="mt-1 w-7 h-7 rounded-full bg-slate-100 group-hover:bg-blue-600 group-hover:text-white text-slate-500 flex items-center justify-center flex-shrink-0 transition">
+                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217z"/></svg>
+              </button>
+              <div class="flex-1">
+                <p class="russian-text text-lg sm:text-[19px] text-slate-900 font-medium tracking-normal">
+                  ${textToShow}
+                </p>
+                ${showTranslation ? `<p class="text-sm text-slate-500 mt-1.5">${s.ko}</p>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderVocab() {
+      const story = STORIES[currentStoryIndex];
+      const container = document.getElementById('vocabList');
+      container.innerHTML = story.vocab.map(v => `
+        <button onclick="speakText('${v.word.replace(/'/g, "\'")}')"
+                class="px-3 py-1.5 rounded-lg bg-white border border-amber-200 hover:border-amber-400 text-left shadow-2xs transition flex items-center gap-2">
+          <span class="russian-text font-bold text-sm text-slate-900">${v.stress}</span>
+          <span class="text-xs text-slate-500">${v.meaning}</span>
+        </button>
+      `).join('');
+    }
+
+    function toggleStress() {
+      showStress = !showStress;
+      const btn = document.getElementById('toggleStressBtn');
+      if (showStress) {
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5 bg-indigo-50 text-indigo-700 border-indigo-200';
+        btn.innerHTML = '<span>´</span> 강세 표시 ON';
+      } else {
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5 bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+        btn.innerHTML = '<span>´</span> 강세 표시 OFF';
+      }
+      renderSentences();
+    }
+
+    function toggleTranslation() {
+      showTranslation = !showTranslation;
+      const btn = document.getElementById('toggleTransBtn');
+      if (showTranslation) {
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5 bg-blue-50 text-blue-700 border-blue-200';
+        btn.innerHTML = '<span>한/러</span> 번역 숨기기';
+      } else {
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5 bg-white text-slate-700 border-slate-200 hover:bg-slate-50';
+        btn.innerHTML = '<span>한/러</span> 번역 보기';
+      }
+      renderSentences();
+    }
+
+    // ==========================================
+    // 4. 원어민 TTS 음성 출력 (ru-RU)
+    // ==========================================
+    function setSpeechRate(rate) {
+      speechRate = rate;
+      document.querySelectorAll('.rate-btn').forEach(btn => {
+        if (parseFloat(btn.dataset.rate) === rate) {
+          btn.className = 'rate-btn px-2 py-0.5 rounded bg-blue-600 text-white border border-blue-600 font-semibold';
+        } else {
+          btn.className = 'rate-btn px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100';
+        }
+      });
+    }
+
+    function getRussianVoice() {
+      const voices = window.speechSynthesis.getVoices();
+      return voices.find(v => v.lang.toLowerCase().includes('ru')) || null;
+    }
+
+    function speakText(text, sentenceIdx = null) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'ru-RU';
+      utterance.rate = speechRate;
+      const ruVoice = getRussianVoice();
+      if (ruVoice) utterance.voice = ruVoice;
+
+      document.querySelectorAll('[id^="sentence-card-"]').forEach(el => el.classList.remove('ring-2', 'ring-blue-400', 'bg-blue-50/70'));
+      if (sentenceIdx !== null) {
+        const card = document.getElementById(`sentence-card-${sentenceIdx}`);
+        if (card) card.classList.add('ring-2', 'ring-blue-400', 'bg-blue-50/70');
+        utterance.onend = () => {
+          if (card) card.classList.remove('ring-2', 'ring-blue-400', 'bg-blue-50/70');
+        };
+      }
+
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function speakFullStory() {
+      const story = STORIES[currentStoryIndex];
+      const fullText = story.sentences.map(s => s.plain).join(' ');
+      speakText(fullText);
+    }
+
+    // Load voices asynchronously on some browsers
+    if (typeof speechSynthesis !== 'undefined') {
+      speechSynthesis.onvoiceschanged = () => {};
+    }
+
+    // ==========================================
+    // 5. 녹음 및 실시간 러시아어 음성 인식
+    // ==========================================
+    function initVisualizerBars() {
+      const container = document.getElementById('visualizerBars');
+      let html = '';
+      for (let i = 0; i < 28; i++) {
+        html += `<div class="wave-bar w-1.5 bg-rose-500 rounded-full h-2 opacity-60"></div>`;
+      }
+      container.innerHTML = html;
+    }
+
+    async function toggleRecording() {
+      if (isRecording) {
+        stopRecording();
+      } else {
+        await startRecording();
+      }
+    }
+
+    async function startRecording() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert('현재 브라우저에서는 실시간 음성 인식을 지원하지 않습니다. Chrome 또는 Edge 브라우저를 사용하거나 오른쪽의 [체험 시뮬레이션] 버튼을 눌러보세요!');
+        return;
+      }
+
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        alert('마이크 접근 권한이 거부되었거나 마이크를 찾을 수 없습니다. 브라우저 주소창 옆 마이크 권한을 허용하거나 [체험 시뮬레이션]을 이용해 보세요.');
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+      isRecording = true;
+      finalTranscript = '';
+      interimTranscript = '';
+      audioChunks = [];
+      recordStartTime = Date.now();
+
+      // UI 업데이트
+      document.getElementById('pulseRing').classList.remove('hidden');
+      document.getElementById('micIcon').classList.add('hidden');
+      document.getElementById('stopIcon').classList.remove('hidden');
+      document.getElementById('recordBtn').classList.replace('bg-rose-600', 'bg-slate-900');
+      document.getElementById('recordStatusText').textContent = '녹음 및 음성 인식 중... (완료 시 정지 클릭)';
+      document.getElementById('recordSubText').textContent = '또박또박 러시아어로 이야기를 읽어주세요';
+      document.getElementById('visualizerPlaceholder').classList.add('hidden');
+      document.getElementById('audioPlaybackWrap').classList.add('hidden');
+      document.getElementById('transcriptBox').innerHTML = '<span class="text-blue-600 animate-pulse font-sans text-xs">듣고 있습니다... 말씀해 주세요</span>';
+
+      // 타이머 시작
+      timerInterval = setInterval(updateTimer, 500);
+
+      // MediaRecorder (다시 듣기용 오디오 저장)
+      mediaRecorder = new MediaRecorder(micStream);
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunks.push(e.data);
+      };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(audioChunks, { type: 'audio/webm' });
+        const url = URL.createObjectURL(blob);
+        const audioEl = document.getElementById('recordedAudio');
+        audioEl.src = url;
+        document.getElementById('audioPlaybackWrap').classList.remove('hidden');
+      };
+      mediaRecorder.start();
+
+      // Visualizer 시작
+      startVisualizer(micStream);
+
+      // SpeechRecognition 시작
+      recognition = new SpeechRecognition();
+      recognition.lang = 'ru-RU';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onresult = (event) => {
+        interimTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          if (event.results[i].isFinal) {
+            finalTranscript += event.results[i][0].transcript + ' ';
+          } else {
+            interimTranscript += event.results[i][0].transcript;
+          }
+        }
+        renderTranscriptBox();
+      };
+
+      recognition.onerror = (event) => {
+        console.warn('SpeechRecognition error:', event.error);
+      };
+
+      recognition.onend = () => {
+        if (isRecording) {
+          try { recognition.start(); } catch (e) {}
+        }
+      };
+
+      recognition.start();
+    }
+
+    function stopRecording() {
+      if (!isRecording) return;
+      isRecording = false;
+
+      clearInterval(timerInterval);
+      const durationSec = Math.max(1, (Date.now() - recordStartTime) / 1000);
+
+      if (recognition) {
+        try { recognition.stop(); } catch (e) {}
+      }
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+      if (micStream) {
+        micStream.getTracks().forEach(track => track.stop());
+      }
+      stopVisualizer();
+
+      // UI 복원
+      document.getElementById('pulseRing').classList.add('hidden');
+      document.getElementById('micIcon').classList.remove('hidden');
+      document.getElementById('stopIcon').classList.add('hidden');
+      document.getElementById('recordBtn').classList.replace('bg-slate-900', 'bg-rose-600');
+      document.getElementById('recordStatusText').textContent = '녹음 완료! 아래에서 점수를 확인하세요';
+      document.getElementById('recordSubText').textContent = '다시 읽으려면 마이크 버튼을 누르세요';
+
+      const combined = (finalTranscript + ' ' + interimTranscript).trim();
+      renderTranscriptBox(combined);
+
+      if (combined.length > 0) {
+        evaluatePronunciation(combined, durationSec);
+      } else {
+        document.getElementById('transcriptBox').innerHTML =
+          '<span class="text-rose-500 font-sans text-xs">인식된 음성이 없습니다. 마이크 볼륨을 확인하거나 [체험 시뮬레이션]을 이용해 보세요.</span>';
+      }
+    }
+
+    function renderTranscriptBox(forcedText = null) {
+      const box = document.getElementById('transcriptBox');
+      if (forcedText !== null) {
+        box.textContent = forcedText;
+        return;
+      }
+      box.innerHTML = `
+        <span class="text-slate-900">${finalTranscript}</span>
+        <span class="text-slate-400 italic">${interimTranscript}</span>
+      `;
+    }
+
+    function clearTranscript() {
+      finalTranscript = '';
+      interimTranscript = '';
+      document.getElementById('recTimer').textContent = '00:00';
+      document.getElementById('transcriptBox').innerHTML =
+        '<span class="text-slate-400 font-sans text-xs">여기에 실시간으로 인식된 러시아어 문장이 표시됩니다...</span>';
+      document.getElementById('audioPlaybackWrap').classList.add('hidden');
+      resetEvaluationUI();
+    }
+
+    function updateTimer() {
+      const elapsed = Math.floor((Date.now() - recordStartTime) / 1000);
+      const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+      const secs = String(elapsed % 60).padStart(2, '0');
+      document.getElementById('recTimer').textContent = `${mins}:${secs}`;
+    }
+
+    function startVisualizer(stream) {
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioContext.createMediaStreamSource(stream);
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 64;
+      source.connect(analyser);
+
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      const bars = document.querySelectorAll('.wave-bar');
+
+      function draw() {
+        if (!isRecording) return;
+        animFrameId = requestAnimationFrame(draw);
+        analyser.getByteFrequencyData(dataArray);
+
+        bars.forEach((bar, i) => {
+          const val = dataArray[i % dataArray.length] || 0;
+          const height = Math.max(6, (val / 255) * 44);
+          bar.style.height = `${height}px`;
+          bar.style.opacity = val > 20 ? '1' : '0.45';
+        });
+      }
+      draw();
+    }
+
+    function stopVisualizer() {
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      if (audioContext) {
+        try { audioContext.close(); } catch (e) {}
+      }
+      document.querySelectorAll('.wave-bar').forEach(bar => {
+        bar.style.height = '8px';
+        bar.style.opacity = '0.5';
+      });
+      document.getElementById('visualizerPlaceholder').classList.remove('hidden');
+    }
+
+    // ==========================================
+    // 6. 발음 채점 및 피드백 알고리즘
+    // ==========================================
+    function normalizeRussian(text) {
+      return text
+        .toLowerCase()
+        .replace(/[́]/g, '') // 강세 부호 제거
+        .replace(/ё/g, 'е')        // 음성인식 API는 ё를 е로 반환하는 경우가 많으므로 정규화
+        .replace(/[.,!?;:"«»()—-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function levenshtein(a, b) {
+      const m = a.length, n = b.length;
+      const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(
+            dp[i - 1][j] + 1,
+            dp[i][j - 1] + 1,
+            dp[i - 1][j - 1] + cost
+          );
+        }
+      }
+      return dp[m][n];
+    }
+
+    function evaluatePronunciation(spokenRaw, durationSec) {
+      const story = STORIES[currentStoryIndex];
+      const targetFull = story.sentences.map(s => s.plain).join(' ');
+
+      const targetDisplayWords = targetFull.split(/\s+/).filter(Boolean);
+      const targetNormWords = targetDisplayWords.map(w => normalizeRussian(w)).filter(Boolean);
+      const spokenNormWords = normalizeRussian(spokenRaw).split(/\s+/).filter(Boolean);
+
+      // 단어별 매칭 분석
+      let exactCount = 0;
+      let partialCount = 0;
+      const missedWords = [];
+      const wordResults = [];
+
+      // 순서 기반 + 주변 윈도우 매칭
+      let spokenPtr = 0;
+      targetDisplayWords.forEach((dispWord, idx) => {
+        const cleanTarget = normalizeRussian(dispWord);
+        if (!cleanTarget) return;
+
+        let bestStatus = 'miss'; // 'exact' | 'close' | 'miss'
+        let matchedIdx = -1;
+
+        const searchStart = Math.max(0, spokenPtr - 2);
+        const searchEnd = Math.min(spokenNormWords.length, spokenPtr + 6);
+
+        for (let j = searchStart; j < searchEnd; j++) {
+          const sw = spokenNormWords[j];
+          if (sw === cleanTarget) {
+            bestStatus = 'exact';
+            matchedIdx = j;
+            break;
+          }
+          const dist = levenshtein(cleanTarget, sw);
+          const maxLen = Math.max(cleanTarget.length, sw.length);
+          const sim = maxLen > 0 ? 1 - dist / maxLen : 0;
+          if (sim >= 0.65 && bestStatus !== 'exact') {
+            bestStatus = 'close';
+            matchedIdx = j;
+          }
+        }
+
+        if (bestStatus === 'exact') {
+          exactCount++;
+          spokenPtr = matchedIdx + 1;
+        } else if (bestStatus === 'close') {
+          partialCount++;
+          spokenPtr = matchedIdx + 1;
+          missedWords.push(dispWord.replace(/[.,!?]/g, ''));
+        } else {
+          missedWords.push(dispWord.replace(/[.,!?]/g, ''));
+        }
+
+        wordResults.push({
+          word: dispWord,
+          clean: dispWord.replace(/[.,!?]/g, ''),
+          status: bestStatus
+        });
+      });
+
+      const totalTarget = Math.max(1, targetNormWords.length);
+      const accuracyRatio = (exactCount + partialCount * 0.6) / totalTarget;
+      const completenessRatio = Math.min(1, spokenNormWords.length / totalTarget);
+
+      // 유창성 (분당 단어수 WPM 기준: 학습자 적정 속도 55~115 WPM)
+      const wpm = (spokenNormWords.length / durationSec) * 60;
+      let fluencyRatio = 0.85;
+      if (wpm < 30) fluencyRatio = 0.62;
+      else if (wpm < 50) fluencyRatio = 0.78;
+      else if (wpm <= 125) fluencyRatio = 0.95;
+      else fluencyRatio = 0.85;
+
+      if (spokenNormWords.length === 0) fluencyRatio = 0;
+
+      const accuracyScore = Math.round(accuracyRatio * 100);
+      const completenessScore = Math.round(completenessRatio * 100);
+      const fluencyScore = Math.round(fluencyRatio * 100);
+
+      const totalScore = Math.min(100, Math.round(
+        accuracyScore * 0.60 + completenessScore * 0.25 + fluencyScore * 0.15
+      ));
+
+      renderFeedbackReport({
+        totalScore,
+        accuracyScore,
+        completenessScore,
+        fluencyScore,
+        wpm: Math.round(wpm),
+        wordResults,
+        missedWords
+      });
+    }
+
+    function renderFeedbackReport(data) {
+      document.getElementById('feedbackEmpty').classList.add('hidden');
+      document.getElementById('feedbackResults').classList.remove('hidden');
+
+      // 등급 뱃지
+      const gradePill = document.getElementById('gradePill');
+      gradePill.classList.remove('hidden');
+      if (data.totalScore >= 85) {
+        gradePill.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+        gradePill.textContent = 'Отлично! (최우수)';
+      } else if (data.totalScore >= 65) {
+        gradePill.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800';
+        gradePill.textContent = 'Хорошо! (양호)';
+      } else {
+        gradePill.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+        gradePill.textContent = 'Попробуйте ещё раз (연습 필요)';
+      }
+
+      // 원형 프로그레스 바 애니메이션
+      const circumference = 263.89;
+      const offset = circumference - (data.totalScore / 100) * circumference;
+      const circle = document.getElementById('scoreCircle');
+      circle.style.strokeDashoffset = offset;
+      circle.style.stroke = data.totalScore >= 80 ? '#10b981' : (data.totalScore >= 60 ? '#2563eb' : '#f59e0b');
+
+      document.getElementById('totalScoreNum').textContent = data.totalScore;
+      document.getElementById('accuracyPct').textContent = `${data.accuracyScore}%`;
+      document.getElementById('accuracyBar').style.width = `${data.accuracyScore}%`;
+      document.getElementById('completenessPct').textContent = `${data.completenessScore}%`;
+      document.getElementById('completenessBar').style.width = `${data.completenessScore}%`;
+      document.getElementById('fluencyPct').textContent = `${data.fluencyScore}%`;
+      document.getElementById('fluencyBar').style.width = `${data.fluencyScore}%`;
+
+      // 단어별 하이라이트
+      const wordContainer = document.getElementById('wordDiffContainer');
+      wordContainer.innerHTML = data.wordResults.map(item => {
+        let style = 'bg-emerald-100/80 text-emerald-900 border-emerald-200';
+        if (item.status === 'close') {
+          style = 'bg-amber-100/90 text-amber-900 border-amber-300 underline decoration-amber-500';
+        } else if (item.status === 'miss') {
+          style = 'bg-rose-100/90 text-rose-900 border-rose-300 line-through decoration-rose-400';
+        }
+        return `
+          <button onclick="speakText('${item.clean.replace(/'/g, "\'")}')"
+                  title="클릭하여 원어민 발음 듣기"
+                  class="word-token px-2 py-0.5 rounded-md border text-sm font-medium ${style}">
+            ${item.word}
+          </button>
+        `;
+      }).join('');
+
+      // 맞춤형 피드백 생성
+      const tips = [];
+      if (data.totalScore >= 90) {
+        tips.push('원어민에 가까운 매우 정확한 발음과 억양입니다! 다음 난이도 이야기에도 도전해 보세요.');
+      } else if (data.totalScore >= 70) {
+        tips.push('전반적인 문장 전달력이 좋습니다. 강세(ударение)가 없는 모음 "о"를 [아]에 가깝게 약화(아카니예)해서 발음하면 더욱 자연스러워집니다.');
+      } else {
+        tips.push('먼저 "전체 원어민 듣기"를 0.75x 속도로 들으며 단어의 끊어 읽기와 강세 위치를 익힌 뒤 다시 녹음해 보세요.');
+      }
+
+      if (data.missedWords.length > 0) {
+        const sampleMissed = [...new Set(data.missedWords)].slice(0, 4).join(', ');
+        tips.push(`주의가 필요한 단어: <strong>${sampleMissed}</strong> — 위 빨간색/노란색 단어를 클릭해 원어민 발음을 집중 연습해 보세요.`);
+      }
+
+      if (data.wpm < 45) {
+        tips.push(`현재 낭독 속도는 분당 약 ${data.wpm}단어입니다. 단어 사이의 휴지기를 조금 줄여 문장 단위로 연결해 읽어보세요.`);
+      } else {
+        tips.push(`낭독 속도는 분당 약 ${data.wpm}단어로 매우 안정적인 리듬을 유지했습니다.`);
+      }
+
+      document.getElementById('coachTipsList').innerHTML = tips.map(t => `<li>${t}</li>`).join('');
+    }
+
+    function resetEvaluationUI() {
+      document.getElementById('feedbackEmpty').classList.remove('hidden');
+      document.getElementById('feedbackResults').classList.add('hidden');
+      document.getElementById('gradePill').classList.add('hidden');
+    }
+
+    // ==========================================
+    // 7. 체험 시뮬레이션 (마이크 없이 테스트용)
+    // ==========================================
+    function runDemoSimulation() {
+      if (isRecording) stopRecording();
+      const story = STORIES[currentStoryIndex];
+      const words = story.sentences.map(s => s.plain).join(' ').split(/\s+/);
+
+      // 일부 단어에 의도적 변형을 주어 실제 채점처럼 시연
+      const simulatedWords = words.map((w, i) => {
+        if (i === 3) return w.slice(0, -1); // 끝음절 약화 시뮬레이션
+        if (i === 9) return '';             // 단어 누락 시뮬레이션
+        return w;
+      }).filter(Boolean);
+
+      const simText = simulatedWords.join(' ');
+      document.getElementById('transcriptBox').textContent = simText;
+      document.getElementById('recTimer').textContent = '00:18';
+      document.getElementById('recordStatusText').textContent = '체험 시뮬레이션 분석 완료';
+      document.getElementById('recordSubText').textContent = '실제 마이크 녹음 시 내 목소리도 다시 들을 수 있습니다';
+
+      evaluatePronunciation(simText, 18);
+    }
+
+    // Modal controls
+    function openHelpModal() {
+      document.getElementById('helpModal').classList.remove('hidden');
+    }
+    function closeHelpModal() {
+      document.getElementById('helpModal').classList.add('hidden');
+    }
+
+    // Run init
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
